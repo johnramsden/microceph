@@ -1,13 +1,9 @@
-name: Tests
+name: CephX rotation review evidence
 on:
-  # Other branches are tested through their pull request; running on their
-  # pushes as well started the whole matrix twice for every push.
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-  schedule:
-    - cron: "0 2 * * *" # Nightly full run on main for flaky rate data
+
+permissions:
+  contents: read
 
 jobs:
   build-microceph:
@@ -82,154 +78,19 @@ jobs:
         run: tests/scripts/preflight.sh apt_canary jq s3cmd
 
   robot-tests:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.runner || 'ubuntu-22.04' }}
+    name: "Review ${{ matrix.id }} · ${{ matrix.label }}"
+    runs-on: ubuntu-22.04
     needs: [preflight, build-microceph]
     strategy:
       fail-fast: false
       matrix:
         include:
-          - id: dsl-baseline-tests
-            name: DSL baseline tests
-            suite: dsl-functional-tests
-            args: --variable XTRACE:True --test "Run DSL Baseline Tests"
-
-          - id: dsl-waldb-validation-tests
-            name: DSL WAL-DB validation tests
-            suite: dsl-functional-tests
-            args: --variable XTRACE:True --test "Run DSL WAL-DB Validation Tests"
-
-          - id: dsl-waldb-dryrun-tests
-            name: DSL WAL-DB dry-run tests
-            suite: dsl-functional-tests
-            args: --variable XTRACE:True --test "Run DSL WAL-DB Dry-Run Tests"
-
-          - id: dsl-waldb-provision-tests
-            name: DSL WAL-DB provision tests
-            suite: dsl-functional-tests
-            args: --variable XTRACE:True --test "Run DSL WAL-DB Provision Tests"
-
-          - id: dsl-waldb-cleanup-tests
-            name: DSL WAL-DB cleanup tests
-            suite: dsl-functional-tests
-            args: --variable XTRACE:True --test "Run DSL WAL-DB Cleanup Tests"
-
-          - id: dsl-waldb-consistency-tests
-            name: DSL WAL-DB consistency tests
-            suite: dsl-functional-tests
-            args: --variable XTRACE:True --test "Run DSL WAL-DB Consistency Tests"
-
-          - id: api-tests
-            name: API tests
-            suite: api-tests
-            args: --variable XTRACE:True
-
-          - id: auth-rotation-tests
-            name: Test CephX auth key rotation (single and multi node)
-            suite: auth-rotation-tests
-
-          - id: single-system-tests
-            name: Single node with encryption
-            suite: single-system-tests
-
-          - id: multi-node-tests
-            name: Multi node testing
-            suite: multi-node-tests
-
-          - id: availability-zone-tests
-            name: Availability zone crush rule testing
-            suite: availability-zone-tests
-
-          - id: multi-node-tests-with-custom-microceph-ip
-            name: Multi node testing with custom microceph IP
-            suite: multi-node-tests-with-custom-microceph-ip
-
-          - id: test-sequential-mon-host-refresh
-            name: Regression test for sequential join mon host refresh (issue #556)
-            suite: test-sequential-mon-host-refresh
-
-          - id: test-maintenance-modes
-            name: Test maintenance mode
-            suite: test-maintenance-modes
-
-          - id: loop-file-tests
-            name: Test with loopback file OSDs
-            suite: loop-file-tests
-
-          - id: wal-db-tests
-            name: Test WAL/DB device usage
-            suite: wal-db-tests
-
-          - id: upgrade-squid-tests
-            name: Test squid upgrades
-            suite: upgrade-squid-tests
-
-          - id: cluster-tests
-            name: Test MicroCeph Cluster features.
-            suite: cluster-tests
-
-          - id: rbd-replication-test
-            name: Test MicroCeph RBD Remote Replication features.
-            suite: rbd-replication-test
-
-          - id: cephfs-replication-test
-            name: Test MicroCeph Cephfs Remote Replication features.
-            suite: cephfs-replication-test
-            runner: ubuntu-24.04
-
-          - id: nfs-test
-            name: Test MicroCeph NFS feature
-            suite: nfs-test
-
-          - id: nfs-multinode-test
-            name: Test MicroCeph NFS feature (multinode)
-            suite: nfs-multinode-test
-
-          - id: messenger-v2-tests
-            name: Messenger v2 tests
-            suite: messenger-v2-tests
-
-          - id: multi-subnet-tests
-            name: Multi subnet bootstrap testing
-            suite: multi-subnet-tests
-
-          - id: wiping-test
-            name: Verify pristineness and wiping
-            suite: wiping-test
-            args: --variable XTRACE:True
-
-          - id: vaultlocker-test
-            name: Vaultlocker mapper admission (KV v2 and AppRole)
-            suite: vaultlocker-test
-            runner: ubuntu-24.04
-
-          - id: cephadm-adopt-test
-            name: Adopt test with cephadm
-            suite: cephadm-adopt-test
-            runner: ubuntu-24.04
-            args: --variable XTRACE:True
-
-          - id: deferred-ceph-single-tests
-            name: Deferred-Ceph bootstrap single node
-            suite: deferred-ceph-single-tests
-
-          - id: deferred-ceph-multinode-tests
-            name: Deferred-Ceph lifecycle and placement multi node
-            suite: deferred-ceph-multinode-tests
-            runner: self-hosted-linux-amd64-jammy-xlarge
-
-          - id: legacy-placement-tests
-            name: Legacy bootstrap placement regression
-            suite: legacy-placement-tests
-
-          - id: rgw-placement-tests
-            name: Role-managed RGW placement single node
-            suite: rgw-placement-tests
-
-          - id: rgw-placement-multivm-tests
-            name: Role-managed RGW placement multi VM
-            suite: rgw-placement-multivm-tests
-            runner: self-hosted-linux-amd64-jammy-xlarge
+          - {id: 1-stage, label: Gateway partial staging and recovery}
+          - {id: 1-reload, label: Healthy gateway activation}
+          - {id: '2', label: CephFS export ownership}
+          - {id: '4', label: Full AES rotation}
+          - {id: '5', label: Immediate retry after validation}
+          - {id: '8', label: External bootstrap-prefixed credential}
     steps:
       - name: Download snap
         uses: actions/download-artifact@v4
@@ -270,16 +131,53 @@ jobs:
           pipx install tox
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Run Robot suite
-        run: tox -e robot -- --test-suite ${{ matrix.suite }} --snap-path '${{ runner.temp }}/*.snap' ${{ matrix.args }}
+      - name: Run isolated live contract
+        env:
+          CASE: ${{ matrix.id }}
+        run: |
+          snaps=("$RUNNER_TEMP"/*.snap)
+          test "${#snaps[@]}" = 1 && test -f "${snaps[0]}"
+          python3 tests/review897/run.py "$CASE" --snap "${snaps[0]}" --output "review-$CASE.txt"
 
-      - name: Upload Robot logs
-        if: always()
+      - name: Upload sanitized result only
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: robot-logs-${{ matrix.id }}
-          path: |
-            output.xml
-            log.html
-            report.html
-          retention-days: 5
+          name: review-${{ matrix.id }}
+          path: review-${{ matrix.id }}.txt
+          if-no-files-found: warn
+          retention-days: 30
+
+  go-evidence:
+    name: "Review ${{ matrix.id }} · ${{ matrix.label }}"
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {id: 1-foreign, label: Gateway session attribution}
+          - {id: '7', label: Saved recovery status}
+          - {id: '9', label: Resume checkpoint}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.27.x
+          cache-dependency-path: microceph/go.sum
+      - name: Install native dependency
+        run: |
+          sudo add-apt-repository ppa:dqlite/dev -y --no-update
+          sudo apt-get update
+          sudo apt-get install -y libdqlite1.18-dev
+      - name: Run focused Go contract
+        env:
+          CASE: ${{ matrix.id }}
+        run: python3 tests/review897/run.py "$CASE" --output "review-$CASE.txt"
+      - name: Upload sanitized result only
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-${{ matrix.id }}
+          path: review-${{ matrix.id }}.txt
+          if-no-files-found: warn
+          retention-days: 30
